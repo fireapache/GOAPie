@@ -3,6 +3,7 @@
 
 Binaries/
 Intermediate/
+.worktrees/
 
 imgui.ini
 
