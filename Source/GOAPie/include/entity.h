@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string_view>
 #include <unordered_map>
 
@@ -11,12 +12,16 @@ namespace gie
 	// Forward declarations
 	class World;
 	class Blackboard;
+	class Entity;
+
+	// An agent is an entity which can also hold opinions.
+	using Agent = Entity;
 
 	class IDataEntityManager
 	{
 	public:
 		// @return Pointer to a new agent entity.
-		virtual class Agent* createAgent( std::string_view name ) = 0;
+		virtual Agent* createAgent( std::string_view name ) = 0;
 		virtual void removeAgent( const Guid guid ) = 0;
 		// @return Pointer to a new data entity.
 		virtual class Entity* createEntity( std::string_view name = "", Blackboard* context = nullptr ) = 0;
@@ -35,9 +40,9 @@ namespace gie
 		// @return Pointer to an existing data entity.
 		virtual const Entity* entity( const Guid guid ) const = 0;
 		// @return Pointer to an existing agent.
-		virtual class Agent* agent( const Guid guid ) = 0;
+		virtual Agent* agent( const Guid guid ) = 0;
 		// @return Pointer to an existing agent.
-		virtual const class Agent* agent( const Guid guid ) const = 0;
+		virtual const Agent* agent( const Guid guid ) const = 0;
 	};
 
 	class Entity
@@ -51,11 +56,14 @@ namespace gie
 		TagSet _tags;
 		StringHash _nameHash{ InvalidStringHash };
 		class Blackboard* _context = nullptr;
+		// What this entity believes when acting as an agent. Created on first use.
+		mutable std::shared_ptr< Blackboard > _opinions;
 		
 	public:
 		Entity() = delete;
 		Entity( class World* world, std::string_view name = "", Blackboard* context = nullptr ) noexcept;
-		Entity( const Entity& ) noexcept = default;
+		// Copies own their opinions, they are not shared.
+		Entity( const Entity& other );
 		Entity( Entity&& ) noexcept = default;
 		~Entity() = default;
 
@@ -68,6 +76,11 @@ namespace gie
 		// Rename entity by updating its name hash in the global string register
 		void setName( std::string_view name ) { _nameHash = stringHasher( name ); }
 		void setContext( Blackboard* context ) { _context = context; }
+
+		// Opinions of this entity as an agent, falling back to world context.
+		// NOTE: first call allocates, even through a const agent.
+		Blackboard& opinions();
+		const Blackboard& opinions() const;
 
 		// Register a property in data entity and world using its literal name.
 		// @param name: Property contextual name (e.g. "AmmoCount")

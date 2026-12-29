@@ -329,8 +329,16 @@ namespace persistency
                 {
                     // print integers without .0 when possible
                     double d = v.asNumber();
-                    if( std::isfinite( d ) && std::floor( d ) == d ) out += std::to_string( (long long) d );
-                    else out += std::to_string( d );
+                    constexpr double maxExactInteger = 9007199254740992.0; // 2^53
+                    if( !std::isfinite( d ) ) out += "null"; // JSON has no inf or nan
+                    else if( std::floor( d ) == d && std::fabs( d ) <= maxExactInteger ) out += std::to_string( (long long) d );
+                    else
+                    {
+                        // enough digits to read back the same value
+                        char buf[ 32 ] = { 0 };
+                        std::snprintf( buf, sizeof( buf ), "%.17g", d );
+                        out += buf;
+                    }
                     break;
                 }
                 case Type::String:
@@ -432,10 +440,22 @@ namespace persistency
         else if( node.isNumber() )
         {
             // Best-effort fallback if older files used numeric GUIDs
-            out = static_cast<size_t>( static_cast<unsigned long long>( node.asNumber() ) );
+            const double number = node.asNumber();
+            constexpr double limit = 18446744073709551616.0; // 2^64
+            if( !( number >= 0.0 && number < limit ) ) return false;
+            out = static_cast<size_t>( static_cast<unsigned long long>( number ) );
             return true;
         }
         return false;
+    }
+
+    // Numbers which do not fit become the closest limit, and nan becomes zero.
+    inline int32_t toInt32( double value )
+    {
+        if( std::isnan( value ) ) return 0;
+        if( value <= static_cast<double>( std::numeric_limits<int32_t>::min() ) ) return std::numeric_limits<int32_t>::min();
+        if( value >= static_cast<double>( std::numeric_limits<int32_t>::max() ) ) return std::numeric_limits<int32_t>::max();
+        return static_cast<int32_t>( value );
     }
 
     // Map enum type to string for readability
@@ -735,8 +755,7 @@ namespace persistency
         // version (forward compatible)
         auto itFmt = rootObj.find( "formatVersion" );
         if( itFmt == rootObj.end() || !itFmt->second.isNumber() ) return false;
-        const int formatVersion = static_cast<int>( itFmt->second.asNumber() );
-        if( formatVersion != 1 ) return false;
+        if( itFmt->second.asNumber() != 1.0 ) return false;
 
         // Load/register strings first so hashing has entries
         auto itStrings = rootObj.find( "strings" );
@@ -886,7 +905,7 @@ namespace persistency
                 case Property::Integer:
                 {
                     int32_t i = 0;
-                    if( valIt->second.isNumber() ) i = static_cast<int32_t>( static_cast<long long>( valIt->second.asNumber() ) );
+                    if( valIt->second.isNumber() ) i = toInt32( valIt->second.asNumber() );
                     entity->createProperty( propName, i );
                     break;
                 }
@@ -896,7 +915,7 @@ namespace persistency
                     if( valIt->second.isArray() )
                     {
                         for( const auto& iNode : valIt->second.asArray() )
-                            vec.push_back( static_cast<int32_t>( static_cast<long long>( iNode.asNumber() ) ) );
+                            vec.push_back( toInt32( iNode.asNumber() ) );
                     }
                     entity->createProperty( propName, vec );
                     break;

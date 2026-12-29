@@ -493,7 +493,8 @@ static void ImGuiFunc3( gie::World& world, gie::Planner& planner, gie::Goal& goa
 	{
 		if( ImGui::Button( "Step (Next Cycle)", ImVec2( -1.f, 30.f ) ) )
 		{
-			RunGameplayCycle( world, planner.agent() );
+			if( auto* agentPtr = planner.agent() )
+				RunGameplayCycle( world, agentPtr );
 		}
 	}
 

@@ -1784,7 +1784,7 @@ static void ImGuiFunc5( gie::World& world, gie::Planner& planner, gie::Goal& goa
     if( !context )
         context = &world.context();
 
-    const auto agentEntity = context->entity( planner.agent()->guid() );
+    const auto agentEntity = context->entity( planner.agent() ? planner.agent()->guid() : gie::NullGuid );
     if( !agentEntity ) return;
 
     auto agentLocationPpt = agentEntity->property( "Location" );
@@ -1853,7 +1853,8 @@ static void ImGuiFunc5( gie::World& world, gie::Planner& planner, gie::Goal& goa
     {
         if( ImGui::Button( "Step (Next Cycle)", ImVec2( -1.f, 30.f ) ) )
         {
-            RunGameplayCycle( world, planner.agent() );
+            if( auto* agentPtr = planner.agent() )
+                RunGameplayCycle( world, agentPtr );
         }
     }
 

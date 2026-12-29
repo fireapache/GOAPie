@@ -481,6 +481,8 @@ void drawWorldViewWindow( gie::World& world, const gie::Planner& planner )
 				
 				if( loaded )
 				{
+					// simulations still refer to entities from previous world state
+					if( g_PlannerPtr ) g_PlannerPtr->clearSimulations();
 					g_DrawingLimitsInitialized = false;
 					s_LoadMsgTimer = 2.0f;
 				}

@@ -26,7 +26,8 @@ namespace gie
 		std::vector< std::shared_ptr< Action > > _planActions;
 		Simulation* _rootSimulation{ nullptr };
 		Goal* _goal{ nullptr };
-		Agent* _agent{ nullptr };
+		// kept as guid because the world can delete its agent at any time
+		Guid _agentGuid{ NullGuid };
 		bool _useHeuristics{ true };
 		std::string _logContent{ "" };
 		size_t _depthLimit{ 10 };
@@ -84,16 +85,17 @@ namespace gie
 
     public:
 		Planner() = default;
-		Planner( Goal& goal, Agent& agent ) : _goal( &goal ), _agent( &agent ) { }
+		Planner( Goal& goal, Agent& agent ) : _goal( &goal ), _agentGuid( agent.guid() ) { }
 		Planner( Planner&& ) = default;
 		Planner& operator=( Planner&& ) = default;
 		Planner( const Planner& ) = delete;
 		Planner& operator=( const Planner& ) = delete;
 		~Planner() = default;
 
-		World* world() const { return _goal->world(); }
+		World* world() const { return _goal ? _goal->world() : nullptr; }
 		Goal* goal() const { return _goal; }
-		Agent* agent() const { return _agent; }
+		// @return Pointer to agent, or nullptr if it is not in the world anymore.
+		Agent* agent() const { return world() ? world()->agent( _agentGuid ) : nullptr; }
 		auto& actionSet() { return _actionSet; }
 		bool isReady() const { return planStage == PlanStage::Idle || planStage == PlanStage::Done; }
 		const Simulation* rootSimulation() const { return _rootSimulation; }
@@ -104,7 +106,7 @@ namespace gie
 		void simulate( Goal& goal, Agent& agent )
 		{
 			_goal = &goal;
-			_agent = &agent;
+			_agentGuid = agent.guid();
 		}
 
 		template< typename T >
@@ -138,7 +140,8 @@ namespace gie
 		Simulation* simulation( Guid guid );
 		const Simulation* simulation( Guid guid ) const;
 
-		void clearSimulations() { _simulations.clear(); }
+		// Drops all simulations and any search in progress.
+		void clearSimulations();
 
 		const auto& simulations() const { return _simulations; }
 
@@ -213,7 +216,27 @@ namespace gie
 
 	inline void Planner::deleteSimulation( Guid simulationGuid )
 	{
+		if( _rootSimulation && _rootSimulation->guid() == simulationGuid )
+		{
+			_rootSimulation = nullptr;
+		}
 		_simulations.erase( simulationGuid );
+	}
+
+	inline void Planner::clearSimulations()
+	{
+		openedNodes.clear();
+		newNodes.clear();
+		openedNodesItr = {};
+		baseSimulation = nullptr;
+		newSimulationPair = { NullGuid, nullptr };
+		_rootSimulation = nullptr;
+		_goalSimulationGuid = NullGuid;
+		_simulations.clear();
+
+		planStage = PlanStage::Idle;
+		simulateStage = SimulateStage::Idle;
+		expandNodeStage = ExpandNodeStage::Idle;
 	}
 
 	inline Simulation* Planner::simulation( Guid guid )
@@ -264,7 +287,7 @@ namespace gie
 		SET_SIMULATE_STAGE( Done, Idle );
 		SET_SIMULATE_STAGE( Idle, Initializing );
 
-		if( step && simulateStage == SimulateStage::ExpandingNode )
+		if( step && simulateStage == SimulateStage::ExpandingNode && agent() )
 		{
 			goto expandNodeLoop;
 		}
@@ -272,6 +295,11 @@ namespace gie
 		// validating world, agent and goal
 		if( !agent() || !world() || !goal() )
 		{
+			// finishing without a plan, otherwise planner would look busy forever
+			clearSimulations();
+			_planActions.clear();
+			planStage = PlanStage::Simulating;
+			simulateStage = SimulateStage::Done;
 			return;
 		}
 

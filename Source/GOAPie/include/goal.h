@@ -8,7 +8,8 @@
 namespace gie
 {
 	class World;
-	class Agent;
+	class Entity;
+	using Agent = Entity;
 	class Simulation; // Forward declaration
 
 	class Heuristic

@@ -48,7 +48,7 @@ namespace gie
         }
 
 		// IDataEntityManager interface
-		class Agent* createAgent( std::string_view name = "" )	override { return _context.createAgent( name ); };
+		Agent* createAgent( std::string_view name = "" )	override { return _context.createAgent( name ); };
 		void removeAgent( const Guid guid )						override { _context.removeAgent( guid ); };
 		Entity* createEntity( std::string_view name = "", Blackboard* context = nullptr )		override { return _context.createEntity( name, context ); };
 		void removeEntity( const Guid guid )					override { _context.removeEntity( guid ); };
@@ -58,8 +58,8 @@ namespace gie
 		const Property* property( const Guid guid ) const		override { return  _context.property( guid ); }
 		Entity* entity( const Guid guid )						override { return  _context.entity( guid ); }
 		const Entity* entity( const Guid guid ) const			override { return  _context.entity( guid ); }
-		class Agent* agent( const Guid guid )					override { return _context.agent( guid ); }
-		const class Agent* agent( const Guid guid ) const		override { return _context.agent( guid ); }
+		Agent* agent( const Guid guid )					override { return _context.agent( guid ); }
+		const Agent* agent( const Guid guid ) const		override { return _context.agent( guid ); }
 
 		Property* createProperty( Guid guid, StringHash hash, Guid owner = NullGuid, Property::Variant defaultValue = false ) override
 		{
@@ -75,9 +75,30 @@ namespace gie
 	{
 	}
 
-	inline Agent::Agent( World* world, std::string_view name )
-		: Entity::Entity( world, name ), _opinions( world, &world->context() )
+	inline Entity::Entity( const Entity& other )
+		: _world( other._world )
+		, _guid( other._guid )
+		, _propertyGuids( other._propertyGuids )
+		, _tags( other._tags )
+		, _nameHash( other._nameHash )
+		, _context( other._context )
+		, _opinions( other._opinions ? std::make_shared< Blackboard >( *other._opinions ) : nullptr )
 	{
+	}
+
+	inline const Blackboard& Entity::opinions() const
+	{
+		if( !_opinions )
+		{
+			_opinions = std::make_shared< Blackboard >( _world, _world ? &_world->context() : nullptr );
+		}
+		return *_opinions;
+	}
+
+	inline Blackboard& Entity::opinions()
+	{
+		static_cast< const Entity* >( this )->opinions();
+		return *_opinions;
 	}
 
 	inline Property* Entity::property( StringHash hash )

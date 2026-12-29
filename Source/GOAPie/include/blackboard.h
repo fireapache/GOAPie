@@ -200,14 +200,14 @@ namespace gie
 		void setParent( const Blackboard* parent ) { _parent = parent; }
 
 		// IDataEntityManager interface
-		class Agent* createAgent( std::string_view name )		override;
+		Agent* createAgent( std::string_view name )			override;
 		Entity* createEntity( std::string_view name = "", Blackboard* context = nullptr ) override;
 		Property* property( const Guid guid )				override;
 		const Property* property( const Guid guid )	const	override;
 		Entity* entity( const Guid guid )				override;
 		const Entity* entity( const Guid guid ) const		override;
-		class Agent* agent( const Guid guid )				override;
-		const class Agent* agent( const Guid guid ) const	override;
+		Agent* agent( const Guid guid )				override;
+		const Agent* agent( const Guid guid ) const	override;
 		void removeAgent( const Guid guid )				override { removeEntity( guid ); }
 		void removeEntity( const Guid guid )				override { _entities.erase( guid ); }
 		void removeProperty( const Guid guid )				override { _properties.erase( guid ); }

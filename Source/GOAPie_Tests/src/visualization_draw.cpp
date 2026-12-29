@@ -572,7 +572,7 @@ void drawAgentCrosshair( const gie::World& world, const gie::Planner& planner )
     glm::vec3 offset = -g_DrawingLimits.center;
     glm::vec3 scale = 2.0f / ( maxB - minB );
 
-    auto agentEntity = contextBB->entity( planner.agent()->guid() );
+    auto agentEntity = contextBB->entity( planner.agent() ? planner.agent()->guid() : gie::NullGuid );
     if( !agentEntity ) return;
     auto agentLocPpt = agentEntity->property( "Location" );
     if( !agentLocPpt ) return;

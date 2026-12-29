@@ -377,7 +377,20 @@ static void testAgent()
 		auto* a = world.createAgent( "OpinionAgent" );
 		// opinions blackboard exists and has world context as parent
 		CHECK_NOT_NULL( &a->opinions() );
-		CHECK_NOT_NULL( a->opinions().world() );
+		CHECK( a->opinions().world() == &world );
+		CHECK( a->opinions().parent() == &world.context() );
+	} endTest();
+
+	beginTest( "copied agent owns its opinions" ); {
+		World world;
+		auto* a = world.createAgent( "OpinionAgent" );
+		a->opinions().createEntity( "First" );
+		Blackboard child( &world, &world.context() );
+		auto* copy = child.agent( a->guid() );
+		CHECK_NOT_NULL( copy );
+		CHECK_EQ( copy->opinions().entities().size(), size_t( 1 ) );
+		copy->opinions().createEntity( "Second" );
+		CHECK_EQ( a->opinions().entities().size(), size_t( 1 ) );
 	} endTest();
 
 	beginTest( "agent inherits entity features" ); {
@@ -1096,6 +1109,44 @@ static void testPlanner()
 		CHECK_NOT_NULL( planner.simulation( guid ) );
 		planner.deleteSimulation( guid );
 		CHECK_NULL( planner.simulation( guid ) );
+		CHECK_NULL( planner.rootSimulation() );
+	} endTest();
+
+	beginTest( "clearSimulations resets root and search in progress" ); {
+		World world;
+		auto* agent = world.createAgent( "ClearSimAgent" );
+		Goal goal( world );
+		Planner planner( goal, *agent );
+		planner.plan();
+		CHECK_NOT_NULL( planner.rootSimulation() );
+		planner.clearSimulations();
+		CHECK_NULL( planner.rootSimulation() );
+
+		auto* p = agent->createProperty( "Flag", false );
+		goal.targets.emplace_back( p->guid(), true );
+		planner.actionSet().emplace_back( std::make_shared< SetBoolActionSetEntry >( p->guid() ) );
+		planner.stepMutator() = true;
+		planner.plan( false );
+		CHECK( !planner.isReady() );
+		planner.clearSimulations();
+		CHECK( planner.isReady() );
+		planner.stepMutator() = false;
+		planner.plan( false );
+		CHECK_EQ( planner.planActions().size(), size_t( 1 ) );
+	} endTest();
+
+	beginTest( "planner forgets agent erased from world" ); {
+		World world;
+		auto* agent = world.createAgent( "ErasedAgent" );
+		Goal goal( world );
+		Planner planner( goal, *agent );
+		CHECK( planner.agent() == agent );
+		world.eraseAll();
+		CHECK_NULL( planner.agent() );
+		planner.plan();
+		CHECK( planner.isReady() );
+		CHECK( planner.planActions().empty() );
+		CHECK_NULL( planner.rootSimulation() );
 	} endTest();
 
 	beginTest( "logContent is populated when logging enabled" ); {
@@ -1291,6 +1342,31 @@ static void testPersistency()
 		World world;
 		bool loaded = persistency::LoadWorldFromJson( world, "does_not_exist_12345.json" );
 		CHECK( !loaded );
+	} endTest();
+
+	beginTest( "large and small floats survive save and load" ); {
+		World world;
+		auto* e = world.createEntity( "Floats" );
+		const std::vector< float > values{ 3.40282347e+38f, -3.40282347e+38f, 1e20f, 1e-20f, 0.1f, -7.f, 0.f };
+		e->createProperty( "Values", values );
+		e->createProperty( "Limits", std::vector< int32_t >{ INT32_MIN, INT32_MAX } );
+		CHECK( persistency::SaveWorldToJson( world, "test_floats.json" ) );
+
+		World loaded;
+		CHECK( persistency::LoadWorldFromJson( loaded, "test_floats.json" ) );
+		CHECK_EQ( loaded.context().entities().size(), size_t( 1 ) );
+		auto& le = loaded.context().entities().begin()->second;
+		CHECK( *le.property( "Values" )->getFloatArray() == values );
+		CHECK_EQ( le.property( "Limits" )->getIntegerArray()->front(), INT32_MIN );
+		CHECK_EQ( le.property( "Limits" )->getIntegerArray()->back(), INT32_MAX );
+	} endTest();
+
+	beginTest( "out of range integers are clamped" ); {
+		CHECK_EQ( persistency::toInt32( 1e30 ), INT32_MAX );
+		CHECK_EQ( persistency::toInt32( -1e30 ), INT32_MIN );
+		size_t out = 0;
+		CHECK( !persistency::parseDecString( persistency::json::Value( -1.0 ), out ) );
+		CHECK( !persistency::parseDecString( persistency::json::Value( 1e30 ), out ) );
 	} endTest();
 
 	beginTest( "save and load empty world" ); {

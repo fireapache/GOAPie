@@ -10,7 +10,8 @@
 namespace gie
 {
 	// Forward declarations
-	class Agent;
+	class Entity;
+	using Agent = Entity;
 	class SimAgent;
 	class Goal;
 	class Simulation;
